@@ -1,104 +1,109 @@
 import { Request, Response } from "express";
-import { users } from "../data/users";
-import { User } from "../models/user.model";
+import prisma from "../lib/prisma";
 
-// GET /users
-export const getAllUsers = (req: Request, res: Response): void => {
-  res.status(200).json(users);
-};
+export const getAllUsers = async (req: Request, res: Response) => {
+  const page = parseInt(req.query.page as string) || 1;
+  const limit = parseInt(req.query.limit as string) || 10;
+  const skip = (page - 1) * limit;
+  try {
+    const [users, total] = await Promise.all([
+      prisma.user.findMany({
+        skip,
+        take: limit,
+        orderBy: {
+          createdAt: "desc",
+        },
+        select: {
+          name: true,
+          email: true,
+          username: true,
+          phone: true,
+          role: true,
+          avatar: true,
+          bio: true,
+        },
+      }),
+      prisma.user.count(),
+    ]);
 
-// GET /users/:id
-export const getUserById = (req: Request, res: Response): void => {
-  const { id } = req.params;
-
-  const user = users.find(u => u.id === id);
-
-  if (!user) {
-    res.status(404).json({ message: "User not found" });
-    return;
-  }
-
-  res.json(user);
-};
-
-// POST /users
-export const createUser = (req: Request, res: Response): void => {
-  const newUser: User = {
-    id: (users.length + 1).toString(),
-    ...req.body,
-    createdAt: new Date(),
-    updatedAt: new Date()
-  };
-
-  users.push(newUser);
-
-  res.status(201).json(newUser);
-};
-
-// PUT /users/:id
-export const updateUser = (req: Request, res: Response): void => {
-  const { id } = req.params;
-
-  const index = users.findIndex(u => u.id === id);
-
-  if (index === -1) {
-    res.status(404).json({ message: "User not found" });
-    return;
-  }
-
-  users[index] = {
-    ...users[index],
-    ...req.body,
-    updatedAt: new Date()
-  };
-
-  res.json(users[index]);
-};
-
-// DELETE /users/:id
-export const deleteUser = (req: Request, res: Response): void => {
-  const { id } = req.params;
-
-  const index = users.findIndex(u => u.id === id);
-
-  if (index === -1) {
-    res.status(404).json({ message: "User not found" });
-    return;
-  }
-
-  const deletedUser = users.splice(index, 1);
-
-  res.json({
-    message: "User deleted successfully",
-    user: deletedUser[0]
-  });
-};
-
-// POST /users
-export const createUser = (req: Request, res: Response): void => {
-  const { firstName, lastName, email, password, role } = req.body;
-
-  // 🔴 Validate required fields
-  if (!firstName || !lastName || !email || !password || !role) {
-    res.status(400).json({
-      message: "Missing required fields"
+    if (users.length === 0) {
+      return res.status(404).json({ message: "No users found" });
+    }
+    res.status(200).json({
+      data: users,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
     });
-    return;
+  } catch (error) {
+    res.status(500).json({ message: "Internal server error" });
   }
+};
 
-  const newUser: User = {
-    id: (users.length + 1).toString(),
-    firstName,
-    lastName,
-    email,
-    password,
-    role,
-    isActive: true,
-    createdAt: new Date(),
-    updatedAt: new Date()
-     };
+export const getUserById = async (req: Request, res: Response) => {
+  const { id } = req.params;
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: id as string },
+      select: {
+        name: true,
+        email: true,
+        username: true,
+        phone: true,
+        role: true,
+        avatar: true,
+        bio: true,
+      },
+    });
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    res.status(200).json(user);
+  } catch (error) {
+    res.status(500).json({ message: "Internal server error" });
+  }
+};
 
-  users.push(newUser);
+export const updateUser = async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { name, email, username, phone, role, avatar, bio } = req.body;
+  try {
+    const existingUser = await prisma.user.findUnique({
+      where: { id: id as string },
+    });
+    if (!existingUser) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    const user = await prisma.user.update({
+      where: { id: id as string },
+      data: {
+        name,
+        email,
+        username,
+        phone,
+        role,
+        avatar,
+        bio,
+      },
+    });
+    res.status(200).json(user);
+  } catch (error) {
+    res.status(500).json({ message: "Internal server error" });
+  }
+};
 
-  res.status(201).json(newUser);
+export const deleteUser = async (req: Request, res: Response) => {
+  const { id } = req.params;
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: id as string },
+    });
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    await prisma.user.delete({
+      where: { id: id as string },
+    });
+    res.status(200).json({ message: "User deleted successfully" });
+  } catch (error) {
+    res.status(500).json({ message: "Internal server error" });
+  }
 };

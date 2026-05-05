@@ -1,3 +1,0 @@
-router.get("/", ...);        // GET /listing
-router.post("/", ...);       // POST /listing
-router.get("/:id", ...);     // GET /listing/:id
